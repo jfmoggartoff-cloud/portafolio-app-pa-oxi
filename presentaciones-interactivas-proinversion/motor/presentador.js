@@ -46,8 +46,20 @@
   /* ---------- Previsualizaciones ---------- */
   const fCur = $('#fCur'), fNext = $('#fNext');
   const ready = { cur: false, next: false };
-  fCur.addEventListener('load', () => { ready.cur = true; previews(); });
-  fNext.addEventListener('load', () => { ready.next = true; previews(); });
+  const marcar = (k) => { if (ready[k]) return; ready[k] = true; previews(); };
+  fCur.addEventListener('load', () => marcar('cur'));
+  fNext.addEventListener('load', () => marcar('next'));
+  // En un servidor web este script arranca DESPUÉS de leer datos.xlsx; para entonces las vistas previas
+  // pueden haber cargado ya y su evento 'load' se perdió. Se detecta de dos formas:
+  // 1) el documento de la vista previa ya está completo; 2) la vista previa avisa «lista» (pinvPreviewListo).
+  const yaCargo = (f) => { try { const d = f.contentDocument; return !!d && d.readyState === 'complete' && d.URL !== 'about:blank'; } catch (e) { return false; } };
+  if (yaCargo(fCur)) ready.cur = true;
+  if (yaCargo(fNext)) ready.next = true;
+  addEventListener('message', (e) => {
+    if (!e.data || !e.data.pinvPreviewListo) return;
+    if (e.source === fCur.contentWindow) { ready.cur = false; marcar('cur'); }
+    else if (e.source === fNext.contentWindow) { ready.next = false; marcar('next'); }
+  });
   function previews() {
     const n = P.nav.next(st, built);
     if (ready.cur) fCur.contentWindow.postMessage({ pinvPreview: true, i: st.i, step: st.step, lang: st.lang, ui: st.ui }, '*');
