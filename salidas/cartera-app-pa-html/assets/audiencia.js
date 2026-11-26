@@ -20,11 +20,22 @@
   document.body.classList.toggle('preview', PREVIEW);
 
   /* ---------- Escalado ---------- */
+  // Se mide el área visible real (clientWidth/Height): en celulares innerWidth puede venir "alejado" y recortar la escena.
+  const TACTIL = !PREVIEW && window.matchMedia && matchMedia('(hover: none) and (pointer: coarse)').matches;
   function fit() {
-    const k = Math.min(innerWidth / 1920, innerHeight / 1080);
+    const de = document.documentElement;
+    const W = de.clientWidth || innerWidth, H = de.clientHeight || innerHeight;
+    const vertical = H > W * 1.05;
+    // En celular vertical se deja aire abajo para la barra táctil, sin achicar la escena (ocupa todo el ancho)
+    const k = Math.min(W / 1920, H / 1080);
     stage.style.transform = `translate(-50%,-50%) scale(${k})`;
+    de.style.setProperty('--sh', Math.round(1080 * k) + 'px');
+    document.body.classList.toggle('vertical', vertical);
   }
-  addEventListener('resize', fit); fit();
+  addEventListener('resize', fit);
+  addEventListener('orientationchange', () => setTimeout(fit, 120));
+  if (window.visualViewport) visualViewport.addEventListener('resize', fit);
+  fit();
 
   /* ---------- Render ---------- */
   const sceneEl = (i) => stage.children[i];
@@ -182,7 +193,17 @@
   const goto = (i, step = 0) => go({ i: Math.max(0, Math.min(built.length - 1, i)), step });
   const toggleLang = () => go({ i: st.i, step: st.step, lang: st.lang === 'es' ? 'en' : 'es' });
   const toggleBlack = () => go({ i: st.i, step: st.step, black: !st.black });
-  function fullscreen() { const d = document; if (!d.fullscreenElement) d.documentElement.requestFullscreen && d.documentElement.requestFullscreen().catch(() => {}); else d.exitFullscreen && d.exitFullscreen(); }
+  function fullscreen() {
+    const d = document, de = d.documentElement;
+    const pedir = de.requestFullscreen || de.webkitRequestFullscreen;
+    if (!(d.fullscreenElement || d.webkitFullscreenElement)) {
+      if (!pedir) return;                                   // iPhone: Safari no permite pantalla completa en páginas web
+      Promise.resolve(pedir.call(de)).then(() => {
+        // En celulares (Android) se fija la orientación horizontal mientras dure la pantalla completa
+        if (TACTIL && screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {});
+      }).catch(() => {});
+    } else (d.exitFullscreen || d.webkitExitFullscreen || (() => {})).call(d);
+  }
 
   /* Interacción dentro de escenas (filtros, pestañas, pasos clicables) */
   stage.addEventListener('click', (e) => {
@@ -220,9 +241,20 @@
     else if (k === 'Escape') closeOverview();
     else if (/^\d$/.test(k)) { num += k; clearTimeout(window.__numT); window.__numT = setTimeout(() => (num = ''), 1500); }
   });
-  let tx = null;
-  addEventListener('touchstart', (e) => { tx = e.touches[0].clientX; }, { passive: true });
-  addEventListener('touchend', (e) => { if (tx == null) return; const dx = e.changedTouches[0].clientX - tx; if (Math.abs(dx) > 60) (dx < 0 ? next : prev)(); tx = null; });
+  /* ---------- Táctil: deslizar horizontalmente para avanzar/retroceder ---------- */
+  let tx = null, ty = null, t0 = 0;
+  addEventListener('touchstart', (e) => {
+    if (e.touches.length > 1 || e.target.closest('.topbar,#navm,#overview,#prog')) { tx = null; return; }  // pellizco o controles: no es un deslizamiento
+    tx = e.touches[0].clientX; ty = e.touches[0].clientY; t0 = Date.now();
+  }, { passive: true });
+  addEventListener('touchend', (e) => {
+    if (tx == null || PREVIEW || document.body.classList.contains('ov-open')) { tx = null; return; }
+    const dx = e.changedTouches[0].clientX - tx, dy = e.changedTouches[0].clientY - ty;
+    const umbral = Math.max(40, Math.min(70, (document.documentElement.clientWidth || innerWidth) * 0.08));
+    if (Math.abs(dx) > umbral && Math.abs(dx) > Math.abs(dy) * 1.4 && Date.now() - t0 < 900) (dx < 0 ? next : prev)();
+    tx = null;
+  }, { passive: true });
+  addEventListener('touchcancel', () => { tx = null; }, { passive: true });
 
   /* ---------- Interfaz: idioma, progreso, pantalla completa ---------- */
   function updateChrome() {
@@ -245,13 +277,17 @@
       el.style.setProperty('--p', isCur ? ((pos + 1) / scenes.length * 100) + '%' : (passed ? '100%' : '0%'));
     });
     document.body.classList.toggle('on-dark', !!built[st.i].dark);
+    const mc = $('#mcont'); if (mc) mc.textContent = (st.i + 1) + ' / ' + built.length;
+    const gi = $('#girar span'); if (gi) gi.textContent = st.lang === 'es' ? 'Gire el teléfono para verla más grande' : 'Turn your phone sideways for a larger view';
   }
   if (!PREVIEW) {
     $$('#lang button').forEach((b) => b.addEventListener('click', () => { if (b.dataset.l !== st.lang) toggleLang(); }));
     $('#fs') && $('#fs').addEventListener('click', fullscreen);
     $('#ov') && $('#ov').addEventListener('click', toggleOverview);
     let idle; const wake = () => { document.body.classList.remove('idle'); clearTimeout(idle); idle = setTimeout(() => document.body.classList.add('idle'), 2600); };
-    addEventListener('mousemove', wake); wake();
+    addEventListener('mousemove', wake); addEventListener('touchstart', wake, { passive: true }); wake();
+    $('#mprev') && $('#mprev').addEventListener('click', (e) => { e.stopPropagation(); prev(); wake(); });
+    $('#mnext') && $('#mnext').addEventListener('click', (e) => { e.stopPropagation(); next(); wake(); });
     stage.addEventListener('dblclick', (e) => { if (!e.target.closest('[data-ui],[data-goto-step],button')) fullscreen(); });
   }
 
@@ -309,7 +345,7 @@
       if (m.lang && m.lang !== st.lang) { st.lang = m.lang; render(); stage.querySelectorAll('.scene.active').forEach((x) => x.classList.remove('active')); st.i = -1; }
       const same = st.i === m.i;
       const el = sceneEl(m.i); if (!el) return;
-      if (!same) { $$('.scene.active', stage).forEach((x) => x.classList.remove('active')); el.classList.add('active'); setStep(el, m.final ? built[m.i].max : step, false); }
+      if (!same) { $$('.scene.active, .scene.prep', stage).forEach((x) => x.classList.remove('active', 'prep')); el.classList.add('active'); setStep(el, m.final ? built[m.i].max : step, false); }
       else setStep(el, m.final ? built[m.i].max : step, !m.final);
       st.i = m.i; st.step = step;
       built.forEach((b) => applyUI(b.i));
@@ -392,17 +428,21 @@
   const first = sceneEl(startAt); first.classList.add('active'); first.setAttribute('aria-hidden', 'false');
   setStep(first, -1, false);
   setTimeout(() => setStep(first, st.step, !PREVIEW), PREVIEW ? 0 : 250);
-  prep(startAt + 1);
+  if (!PREVIEW) prep(startAt + 1);                  // la vista previa del presentador no precarga (la escena precargada queda oculta)
   updateChrome();
   if (sync) sync.send({ t: 'hello', role: 'audiencia' });
   if (!PREVIEW) {
-    const h = $('#hint'); if (h) { h.classList.add('on'); setTimeout(() => h.classList.remove('on'), 6000); }
+    const h = $('#hint');
+    if (h && TACTIL) h.innerHTML = st.lang === 'es' ? '<span>Deslice ← → o use ‹ › para avanzar</span><span>ES / EN arriba</span>' : '<span>Swipe ← → or use ‹ › to move</span><span>ES / EN at the top</span>';
+    if (h) { h.classList.add('on'); setTimeout(() => h.classList.remove('on'), 6000); }
     if (window.opener) document.body.classList.add('linked');
   }
   listo = true;
   if (qs.has('pdf')) { construirImpresion(); document.title = nombreArchivo(); }   // usado por scripts/generar_pdf.ps1
   if (sync) sync.send({ t: 'hello', role: 'audiencia' });
   if (previewPendiente) { vistaPrevia(previewPendiente); previewPendiente = null; }
+  // Vista previa dentro del presentador: avisar que ya está lista para recibir la escena actual
+  if (PREVIEW && window.parent !== window) { try { window.parent.postMessage({ pinvPreviewListo: true }, '*'); } catch (e) {} }
   }
   window.PINV_AUD = { go, next, prev, goto, state: () => st };
 })();
