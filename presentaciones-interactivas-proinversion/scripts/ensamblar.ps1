@@ -13,6 +13,7 @@ Copy-Item (Join-Path $motor 'presentador.html') $Salida -Force
 Copy-Item (Join-Path $motor 'index.html') $Salida -Force
 Copy-Item (Join-Path $motor '.htaccess') $Salida -Force
 Copy-Item (Join-Path $motor 'PUBLICAR-EN-SERVIDOR.md') $Salida -Force
+Copy-Item (Join-Path $PSScriptRoot 'crear_acceso_directo.ps1') $Salida -Force   # para TI: ícono «como aplicación» en las salas
 foreach ($f in 'deck-core.js', 'deck-datos.js', 'audiencia.js', 'presentador.js', 'deck.css', 'presentador.css', 'inicio.css', 'inicio.js', 'exportar-datos.html') { Copy-Item (Join-Path $motor $f) (Join-Path $Salida 'assets') -Force }
 if (-not (Test-Path (Join-Path $Salida 'assets\img\favicon.png'))) { Copy-Item (Join-Path $motor 'favicon.png') (Join-Path $Salida 'assets\img') -Force -ErrorAction SilentlyContinue }
 $size = (Get-ChildItem $Salida -Recurse -File | Measure-Object Length -Sum).Sum
