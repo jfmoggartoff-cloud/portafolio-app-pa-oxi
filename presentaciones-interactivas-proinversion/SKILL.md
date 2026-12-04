@@ -104,6 +104,9 @@ scripts/excel_a_datos.ps1    -Salida "<ruta>/salidas/<nombre>"     # datos.js pa
 - En impresión, los velos sobre fotos usan degradados opacos con multiplicación (muchos visores de PDF ignoran degradados semitransparentes). Cualquier velo nuevo debe tener su equivalente `.print-scene` en `deck.css`.
 - En el PDF las fotos de fondo se convierten en `<img>` reales (`.bg-foto`): las imágenes de fondo CSS de un contenedor oculto no se descargan a tiempo para el cuadro de impresión y salían en blanco. El botón espera a que todas las fotos estén cargadas (con tiempos máximos) antes de abrir la impresión. En tarjetas con esquinas redondeadas no usar multiplicación (sale en blanco): usar franja sólida semitransparente.
 - Publicación en servidor (WordPress/Apache/Nginx): la carpeta lleva `.htaccess` y `PUBLICAR-EN-SERVIDOR.md` (guía para TI: subida por SFTP, caché, CSP, protección con contraseña, actualización del Excel). El HTML no usa scripts ni estilos en bloque en línea.
+- En servidor, audiencia y presentador revisan `datos.xlsx` cada 5 minutos y aplican los cambios sin cambiar de escena (`P.vigilarDatos`; `?actualizar=N` cambia los minutos).
+- Pantallas de sala: `scripts/crear_acceso_directo.ps1 -Url "<URL>"` crea un ícono que abre Edge en modo aplicación (sin instalar nada). `ensamblar.ps1` lo copia a la carpeta de salida para TI (el `.htaccess` bloquea su descarga).
+- La vista de audiencia es responsiva en celular (vertical y horizontal: barra táctil ‹ n/N ›, deslizar, vista general en 2 columnas).
 - `ensamblar.ps1` no crea carpetas nuevas sin `-Nueva` (evita recrear una carpeta renombrada por el usuario).
 
 ### 12. Entregar
