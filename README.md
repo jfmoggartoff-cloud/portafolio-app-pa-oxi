@@ -44,7 +44,18 @@ salidas/cartera-app-pa-html/                 Piloto: «Perú: Portafolio de Inve
 Windows con PowerShell 5.1, Microsoft PowerPoint y Excel (automatización COM) y Microsoft Edge o Google Chrome. No requiere Python ni Node.js.
 
 ## Actualizar los datos de una presentación
-Los equipos técnicos editan `datos.xlsx` (cifras, proyectos, series y notas) y revisan la hoja **Control**. En el servidor basta reemplazar el archivo; desde una carpeta local o USB, usar **«Cargar Excel»** en la vista del presentador o `scripts/excel_a_datos.ps1`.
+Los equipos técnicos editan `datos.xlsx` (cifras, proyectos, series y notas) y revisan la hoja **Control**. En el servidor basta reemplazar el archivo: las pantallas abiertas lo detectan en **máximo 5 minutos** y actualizan las cifras sin cambiar de escena. Desde una carpeta local o USB, usar **«Cargar Excel»** en la vista del presentador o `scripts/excel_a_datos.ps1`.
+
+## Pantallas de las salas de reuniones
+Con la presentación publicada por TI en una URL institucional, en cada equipo de sala se ejecuta una vez:
+```
+powershell -ExecutionPolicy Bypass -File crear_acceso_directo.ps1 -Url "https://SERVIDOR/RUTA/cartera-app-pa-html/"
+```
+Crea un ícono de PROINVERSIÓN (Escritorio y menú Inicio) que abre la presentación en Edge **en modo aplicación**, sin barra de direcciones. No instala nada. Detalle en `PUBLICAR-EN-SERVIDOR.md`, punto 8.
+
+## Estado
+- Publicado como ejemplo en GitHub Pages (repositorio público, temporal) para solicitar el alojamiento institucional.
+- Pendiente: alojamiento en el servidor de PROINVERSIÓN (TI), decidir contraseña o restricción por red interna, confirmar cifras marcadas «CONFIRMAR» en `REVISION-DATOS.md`.
 
 ## No se versiona
 Paquetes `.zip`/`.rar` (se regeneran), la carpeta `tarjetas-virtuales-proinversion/` (otro proyecto), la configuración local `.claude/` y respaldos del Excel. Ver `.gitignore`.
