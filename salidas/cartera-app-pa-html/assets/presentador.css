@@ -28,6 +28,8 @@ button { font-family: inherit; }
 .datos-badge.ok { color: #7fe0b0; border-color: rgba(25, 195, 125, .4); }
 .datos-badge.warn { color: #ffc56b; border-color: rgba(245, 165, 36, .5); cursor: pointer; }
 .datos-badge:empty { display: none; }
+.datos-badge.recien { color: #fff; background: rgba(25, 195, 125, .28); border-color: #19C37D; animation: datosRecien 1.2s ease-in-out 3; }
+@keyframes datosRecien { 50% { box-shadow: 0 0 0 6px rgba(25, 195, 125, .25); } }
 .clock { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; margin-left: 6px; }
 
 .pv-main { display: grid; grid-template-columns: minmax(0, 1.28fr) minmax(380px, 1fr); gap: 16px; padding: 16px 20px; min-height: 0; }
