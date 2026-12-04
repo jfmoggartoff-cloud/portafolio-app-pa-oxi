@@ -231,7 +231,7 @@
     if (/^https?:$/.test(location.protocol) && 'DecompressionStream' in window) {
       try {
         const r = await fetch('datos.xlsx', { cache: 'no-store' });
-        if (r.ok) { hojas = await P.leerXlsx(await r.arrayBuffer()); fuente = 'datos.xlsx'; fecha = r.headers.get('Last-Modified'); }
+        if (r.ok) { const buf = await r.arrayBuffer(); hojas = await P.leerXlsx(buf); fuente = 'datos.xlsx'; fecha = r.headers.get('Last-Modified'); P.datosFirma = huella(buf); }
       } catch (e) { avisos.push('No se pudo leer datos.xlsx del servidor (' + e.message + ').'); }
     }
     if (!hojas) {
@@ -243,5 +243,45 @@
     if (hojas) { P.aplicarHojas(deck, hojas, fuente, fecha); P.datos.avisos = avisos.concat(P.datos.avisos); }
     else P.datos = { fuente, fecha, avisos };
     return P.datos;
+  };
+
+  /* ---------- Actualización automática (solo en servidor web) ----------
+     Cada N minutos se vuelve a leer datos.xlsx. Si el archivo cambió (TI o el equipo técnico lo reemplazó),
+     se aplican las cifras nuevas y se llama a alCambiar(hojas, fecha) para redibujar SIN cambiar de escena.
+     También se revisa al volver a mostrar la ventana y al recuperar la conexión.
+     No actúa si los datos se cargaron a mano con «Cargar Excel» (se respeta esa elección) ni sin servidor. */
+  function huella(buf) {                                   // FNV-1a de 32 bits sobre los bytes + tamaño
+    const u8 = new Uint8Array(buf); let h = 0x811c9dc5;
+    for (let i = 0; i < u8.length; i++) { h ^= u8[i]; h = Math.imul(h, 0x01000193); }
+    return u8.length + ':' + (h >>> 0).toString(16);
+  }
+  P.datosFirma = null;
+  P.vigilarDatos = function (deck, alCambiar, minutos) {
+    if (!/^https?:$/.test(location.protocol) || !('DecompressionStream' in window)) return null;
+    const qMin = parseFloat(new URLSearchParams(location.search).get('actualizar'));
+    const min = isFinite(qMin) && qMin > 0 ? qMin : (minutos || deck.actualizarMinutos || 5);
+    const ms = Math.max(0.25, min) * 60000;
+    let ocupado = false, ultima = 0;
+    async function revisar() {
+      if (ocupado || P.datos.fuente !== 'datos.xlsx' || Date.now() - ultima < 10000) return;
+      ocupado = true; ultima = Date.now();
+      try {
+        const r = await fetch('datos.xlsx', { cache: 'no-store' });
+        if (!r.ok) return;                                   // archivo ausente o servidor caído: se mantiene lo que hay
+        const buf = await r.arrayBuffer(), firma = huella(buf);
+        if (firma === P.datosFirma) return;                  // sin cambios
+        const hojas = await P.leerXlsx(buf);                 // si el Excel está a medio subir o dañado, falla y se reintenta luego
+        const fecha = r.headers.get('Last-Modified') || new Date().toISOString();
+        P.aplicarHojas(deck, hojas, 'datos.xlsx', fecha);
+        P.datosFirma = firma;
+        if (window.console) console.info('[PROINVERSIÓN] datos.xlsx actualizado (' + fecha + ').');
+        if (alCambiar) alCambiar(hojas, fecha);
+      } catch (e) { /* se reintenta en la próxima revisión */ }
+      finally { ocupado = false; }
+    }
+    const id = setInterval(revisar, ms);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) revisar(); });
+    addEventListener('online', revisar);
+    return { revisar, detener: () => clearInterval(id), minutos: min };
   };
 })();

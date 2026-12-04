@@ -329,6 +329,13 @@
   /* Datos nuevos enviados por el presentador («Cargar Excel»): se redibuja conservando la escena y el paso */
   function recibirDatos(pack) {
     P.aplicarHojas(DECK, pack.hojas, (pack.nombre || 'Excel') + ' (cargado)', pack.fecha);
+    redibujar();
+  }
+  /* Redibuja con los datos ya aplicados, en la misma escena y paso (sin animación ni salto visible) */
+  let redibujoPendiente = false;
+  function redibujar() {
+    if (imprimiendo) { redibujoPendiente = true; return; }      // no tocar las escenas mientras se arma el PDF
+    const ov = $('#overview'); if (ov) ov.dataset.lang = '';   // la vista general se rearma con las cifras nuevas
     const keep = { i: Math.min(st.i, DECK.escenas.length - 1), step: st.step };
     stage.classList.add('instant');
     render();
@@ -337,6 +344,7 @@
     setStep(el, Math.min(keep.step, built[keep.i].max), false); prep(keep.i + 1);
     st.i = keep.i; st.step = Math.min(keep.step, built[keep.i].max);
     stage.classList.remove('instant'); updateChrome();
+    if (document.body.classList.contains('ov-open')) openOverview();
   }
   function vistaPrevia(m) {
     {
@@ -414,7 +422,7 @@
     window.print();
   }
   addEventListener('beforeprint', () => { if (!imprimiendo && listo) { construirImpresion(); document.title = nombreArchivo(); } });
-  addEventListener('afterprint', () => { imprimiendo = false; document.title = tituloOriginal(); if (!qs.has('pdf')) { const c = document.getElementById('print'); if (c) { c.innerHTML = ''; c.classList.remove('preparando'); } } });
+  addEventListener('afterprint', () => { imprimiendo = false; if (redibujoPendiente) { redibujoPendiente = false; setTimeout(redibujar, 0); } document.title = tituloOriginal(); if (!qs.has('pdf')) { const c = document.getElementById('print'); if (c) { c.innerHTML = ''; c.classList.remove('preparando'); } } });
   if (!PREVIEW && $('#pdf')) $('#pdf').addEventListener('click', descargarPDF);
 
   /* ---------- Arranque (primero se cargan los datos del Excel, si existe) ---------- */
@@ -438,6 +446,8 @@
     if (window.opener) document.body.classList.add('linked');
   }
   listo = true;
+  // Pantallas de sala: si en el servidor se reemplaza datos.xlsx, las cifras se actualizan solas (cada 5 min)
+  if (!PREVIEW && !QA && P.vigilarDatos) P.vigilarDatos(DECK, () => redibujar());
   if (qs.has('pdf')) { construirImpresion(); document.title = nombreArchivo(); }   // usado por scripts/generar_pdf.ps1
   if (sync) sync.send({ t: 'hello', role: 'audiencia' });
   if (previewPendiente) { vistaPrevia(previewPendiente); previewPendiente = null; }

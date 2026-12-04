@@ -266,6 +266,18 @@
     } catch (e) { alert('No se pudo cargar el Excel: ' + e.message); }
     finally { btn.disabled = false; btn.textContent = 'Cargar Excel'; }
   });
+  /* Servidor web: si se reemplaza datos.xlsx, las cifras se actualizan solas (cada 5 min) en el presentador
+     y en sus vistas previas. La vista de audiencia revisa el mismo archivo por su cuenta. */
+  if (P.vigilarDatos) P.vigilarDatos(DECK, (hojas, fecha) => {
+    built = P.build(DECK, st.lang); renderMap(); lastScene = -1;
+    if (st.i >= built.length) st.i = built.length - 1;
+    onState(false); pintarDatos();
+    if (dEl) { dEl.classList.add('recien'); dEl.title = 'Cifras actualizadas automáticamente desde datos.xlsx del servidor.'; setTimeout(() => dEl.classList.remove('recien'), 8000); }
+    const pack = { hojas, fecha, nombre: 'datos.xlsx' };
+    [fCur, fNext].forEach((fr) => { try { fr.contentWindow.postMessage({ pinvDatos: pack }, '*'); } catch (e) {} });
+    setTimeout(previews, 400);
+  });
+
   /* ---------- Arranque ---------- */
   onState(false); tick();
   sync.send({ t: 'hello', role: 'presentador' });
