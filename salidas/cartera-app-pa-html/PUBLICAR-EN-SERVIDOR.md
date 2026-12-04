@@ -18,7 +18,7 @@ WordPress no interfiere: sus reglas de reescritura solo actúan sobre direccione
 - Sirve `.xlsx` con el tipo correcto.
 - `noindex`: la presentación no aparece en buscadores.
 - Caché: HTML, JS y Excel **sin caché** (los cambios se ven al recargar); imágenes y estilos con caché de 7 días.
-- Bloquea la descarga de archivos internos (`.md`, `exportar-datos.html`, respaldos del Excel).
+- Bloquea la descarga de archivos internos (`.md`, `.ps1`, `exportar-datos.html`, respaldos del Excel).
 - Incluye la **protección con usuario y contraseña**, que debe activarse (ver punto 4).
 
 ## 3. Revisar en el sitio
@@ -46,6 +46,12 @@ Las **notas del presentador** (preguntas y respuestas sugeridas) viajan dentro d
 2. En el `.htaccess` de la carpeta, quitar los `#` del bloque final y poner en `AuthUserFile` esa misma ruta.
 3. Si el servidor es Nginx: usar las líneas `auth_basic` del punto 6.
 
+**Opción C · pantallas de las salas sin contraseña (recomendada junto con A o B)**
+Con contraseña, cada pantalla de sala pediría usuario y clave al abrirse. Para evitarlo, se permite el acceso **sin clave solo desde la red interna** de PROINVERSIÓN y se sigue pidiendo desde fuera:
+1. Obtener el rango de direcciones de la red interna (p. ej. `10.0.0.0/8` o `192.168.10.0/24`).
+2. En el `.htaccess`, reemplazar `Require valid-user` (o las líneas que agregó cPanel) por el bloque `<RequireAny>` de la «Opción C», con ese rango.
+3. Si el servidor está detrás de un proxy o CDN, la IP que ve Apache puede ser la del proxy: en ese caso usar `mod_remoteip` o restringir en el propio proxy.
+
 **Comprobaciones**
 - Solo con **HTTPS**: con http la contraseña viajaría sin cifrar.
 - Abrir la dirección en una ventana de incógnito: debe pedir usuario y contraseña; tras ingresarlos, la presentación, el botón PDF y la lectura de `datos.xlsx` funcionan normalmente (el navegador recuerda el acceso durante la sesión).
@@ -54,7 +60,11 @@ Las **notas del presentador** (preguntas y respuestas sugeridas) viajan dentro d
 - Entregar usuario y contraseña solo a presentadores y equipos técnicos, por un canal interno (no por el mismo correo que el enlace). Cambiarla si rota el personal.
 
 ## 5. Actualizar los datos
-- Los equipos técnicos editan `datos.xlsx` (en SharePoint/OneDrive) y quien tenga acceso FTP **reemplaza `datos.xlsx`** en la carpeta del servidor. La presentación lo lee al recargar (F5).
+- Los equipos técnicos editan `datos.xlsx` (en SharePoint/OneDrive) y quien tenga acceso FTP **reemplaza `datos.xlsx`** en la carpeta del servidor (mismo nombre).
+- **Actualización automática:** cada pantalla con la presentación abierta (audiencia o presentador) revisa `datos.xlsx` **cada 5 minutos** y, si cambió, aplica las cifras nuevas **sin cambiar de escena ni recargar**. También revisa al volver a mostrar la ventana. Al abrir o recargar (F5), el cambio se ve de inmediato.
+  - Requisito: que `datos.xlsx` **no quede en caché** (el `.htaccess` ya lo indica; revisar plugins de caché y CDN del punto 3).
+  - Si el Excel se sube a medias o con errores, la pantalla conserva las cifras anteriores y vuelve a intentarlo en la siguiente revisión.
+  - Para cambiar el intervalo: agregar `?actualizar=10` (minutos) a la dirección del acceso directo.
 - Alternativa sin FTP: en la vista del presentador, botón **«Cargar Excel»**.
 - `contenido.js`, `datos.js` e imágenes solo cambian si DSI entrega una versión nueva de la presentación.
 
@@ -64,7 +74,7 @@ El `.htaccess` no aplica; agregar en la configuración del sitio:
 location /presentaciones/ {
     add_header X-Robots-Tag "noindex, nofollow";
     location ~* \.(html|js|xlsx)$ { add_header Cache-Control "no-cache, must-revalidate"; add_header X-Robots-Tag "noindex, nofollow"; }
-    location ~* (\.md|exportar-datos\.html|datos-respaldo-.*\.xlsx)$ { deny all; }
+    location ~* (\.md|\.ps1|exportar-datos\.html|datos-respaldo-.*\.xlsx)$ { deny all; }
     # Protección opcional:
     # auth_basic "Presentacion PROINVERSION";
     # auth_basic_user_file /etc/nginx/.htpasswd-presentaciones;
@@ -78,3 +88,20 @@ types { application/vnd.openxmlformats-officedocument.spreadsheetml.sheet xlsx; 
 3. «Abrir vista de audiencia» → avanzar con → y verificar que ambas ventanas se mueven juntas.
 4. Botón **ES/EN** y botón **PDF** en la vista de audiencia.
 5. Intentar abrir `…/REVISION-DATOS.md` → debe responder «Prohibido» (403).
+6. Reemplazar `datos.xlsx` por una versión con una cifra cambiada y esperar hasta 5 minutos con la presentación abierta: la cifra debe cambiar sola (o al pulsar F5).
+
+## 8. Pantallas de las salas de reuniones (acceso directo «como aplicación»)
+En cada equipo de sala, un ícono de PROINVERSIÓN abre la presentación en **Microsoft Edge en modo aplicación**: ventana propia, sin barra de direcciones ni pestañas. **No se instala nada**: el script solo crea el acceso directo (Escritorio y menú Inicio) y su ícono.
+
+1. Copiar `crear_acceso_directo.ps1` (incluido en esta carpeta) al equipo de la sala. No hace falta subirlo al servidor (el `.htaccess` bloquea su descarga).
+2. Ejecutar en PowerShell, con la dirección publicada:
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File .\crear_acceso_directo.ps1 -Url "https://SU-SITIO/presentaciones/cartera-2026-11/"
+   ```
+   - Para todos los usuarios del equipo (con permisos de administrador): agregar `-TodosLosUsuarios`.
+   - Para abrir directo la vista del presentador: `-Vista presentador`. Para una pantalla que solo muestra la audiencia: `-Vista audiencia`.
+   - Para quitarlo: el mismo comando con `-Eliminar`.
+   - Si el antivirus bloquea el script, guardarlo con otro nombre y volver a ejecutarlo.
+3. Uso en la sala: doble clic en el ícono → elegir la vista. Con pantalla extendida (Win + P → Extender), el presentador abre la audiencia en la segunda pantalla; en esa ventana, **F** para pantalla completa.
+4. Si se usa contraseña sin la «Opción C», Edge la pedirá la primera vez en cada sesión: ingresarla **antes** de encender el proyector.
+5. Plan B sin red (eventos fuera de la oficina): copiar la carpeta completa a la laptop o USB y crear el acceso con `-Carpeta "D:\cartera-2026-11"`.
